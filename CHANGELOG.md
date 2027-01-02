@@ -1,5 +1,11 @@
 # @omnidotdev/eden-cli
 
+## 0.2.1
+
+### Patch Changes
+
+- [#26](https://github.com/omnidotdev/eden-cli/pull/26) [`aebb071`](https://github.com/omnidotdev/eden-cli/commit/aebb07136bea878e6ac4500c50ef6111db698bbd) Thanks [@coopbri](https://github.com/coopbri)! - `eden check` no longer prints any part of an environment variable's value, only whether it is set. Values such as API keys could show up in CI logs before this change.
+
 ## 0.2.0
 
 ### Minor Changes
