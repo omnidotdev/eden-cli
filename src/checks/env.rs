@@ -2,36 +2,19 @@ use std::env;
 
 use super::CheckResult;
 
-/// Check if an environment variable is set
+/// Check if an environment variable is set. The value never reaches the
+/// result, since these variables often hold secrets and the output ends up in
+/// CI logs.
 pub fn check_env_var(var_name: &str) -> CheckResult {
-    env::var(var_name).map_or_else(
-        |_| CheckResult::fail("Env", var_name, "not set"),
-        |value| {
-            // Show truncated value for confirmation (hide sensitive data)
-            let display_value = if value.len() > 20 {
-                format!("{}...", &value[..20])
-            } else if value.is_empty() {
-                "(empty)".to_string()
-            } else {
-                mask_value(&value)
-            };
-
-            CheckResult::pass("Env", var_name, format!("set ({display_value})"))
-        },
-    )
+    describe(var_name, env::var_os(var_name).map(|v| v.is_empty()))
 }
 
-/// Mask sensitive values, showing only first and last 2 chars
-fn mask_value(value: &str) -> String {
-    if value.len() <= 4 {
-        "*".repeat(value.len())
-    } else {
-        format!(
-            "{}{}{}",
-            &value[..2],
-            "*".repeat(value.len() - 4),
-            &value[value.len() - 2..]
-        )
+/// Describe a variable from whether it is set, and if so whether it is empty
+fn describe(var_name: &str, is_empty: Option<bool>) -> CheckResult {
+    match is_empty {
+        None => CheckResult::fail("Env", var_name, "not set"),
+        Some(true) => CheckResult::pass("Env", var_name, "set (empty)"),
+        Some(false) => CheckResult::pass("Env", var_name, "set"),
     }
 }
 
@@ -53,10 +36,19 @@ mod tests {
     }
 
     #[test]
-    fn test_mask_value() {
-        assert_eq!(mask_value("secret123"), "se*****23");
-        assert_eq!(mask_value("ab"), "**");
-        assert_eq!(mask_value("abcd"), "****");
-        assert_eq!(mask_value("abcde"), "ab*de");
+    fn test_value_is_never_shown() {
+        // PATH is long enough that the old output showed the start of it
+        assert_eq!(check_env_var("PATH").message, "set");
+    }
+
+    #[test]
+    fn test_describe() {
+        let missing = describe("API_KEY", None);
+        assert!(!missing.passed);
+        assert_eq!(missing.message, "not set");
+
+        let empty = describe("API_KEY", Some(true));
+        assert!(empty.passed);
+        assert_eq!(empty.message, "set (empty)");
     }
 }
