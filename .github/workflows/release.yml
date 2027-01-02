@@ -28,7 +28,7 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     needs: release
-    if: needs.release.outputs.published == 'true' || needs.release.outputs.version-commit == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release.outputs.published == 'true' || needs.release.outputs.version-commit == 'true'
     timeout-minutes: 30
     strategy:
       matrix:
@@ -75,7 +75,7 @@ jobs:
   publish:
     name: Create GitHub Release
     needs: [release, build]
-    if: needs.release.outputs.published == 'true' || needs.release.outputs.version-commit == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release.outputs.published == 'true' || needs.release.outputs.version-commit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -174,8 +174,27 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Formula/eden.rb
-          git commit -m "chore: update eden to v${VERSION}"
+          # A re-run has nothing new to commit
+          git diff --cached --quiet || git commit -m "chore: update eden to v${VERSION}"
           git push
+
+  # Separate job, so a rejected AUR push can be retried without touching the
+  # release. Running the workflow by hand publishes the current version
+  aur:
+    name: Publish to AUR
+    needs: [release, publish]
+    if: "!cancelled() && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version from Cargo.toml
+        id: version
+        run: |
+          VERSION=$(grep '^version' Cargo.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
       - name: Publish to AUR
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
@@ -254,7 +273,7 @@ jobs:
   crates:
     name: Publish to crates.io
     needs: [release, build]
-    if: needs.release.outputs.published == 'true' || needs.release.outputs.version-commit == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.release.outputs.published == 'true' || needs.release.outputs.version-commit == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
